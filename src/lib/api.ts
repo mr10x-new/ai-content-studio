@@ -21,12 +21,22 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 export interface ServiceHealth {
   status: 'healthy' | 'degraded' | 'unhealthy'
-  services: {
+  services?: {
     ollama: boolean
     tts: boolean
     redis: boolean
     celery: boolean
+    comfy?: boolean
+    gpu?: boolean
   }
+  ollama?: boolean
+  tts?: boolean
+  redis?: boolean
+  celery?: boolean
+  comfy?: boolean
+  gpu?: boolean
+  disk_total_gb?: number
+  disk_free_gb?: number
 }
 
 export function getHealth(): Promise<ServiceHealth> {
@@ -163,17 +173,18 @@ export function getYouTubeStatus(): Promise<{ connected: boolean; email?: string
 
 export interface VoiceUploadResult {
   voice_id: string
+  name: string
   duration_seconds: number
   sample_rate: number
 }
 
 export async function uploadVoiceSample(
   file: File,
-  voiceName: string,
+  voiceName?: string,
 ): Promise<VoiceUploadResult> {
   const form = new FormData()
   form.append('file', file)
-  form.append('voice_name', voiceName)
+  form.append('voice_name', voiceName ?? file.name.replace(/\.[^/.]+$/, ''))
   form.append('permission_confirmed', 'true') // gate: front-end enforces checkbox
 
   const res = await fetch(`${BASE}/api/voice/upload`, {
@@ -204,9 +215,19 @@ export interface SystemSettings {
   ollama_url: string
   tts_url: string
   comfy_url: string
-  default_model: string
+  default_model?: string
   max_concurrent_jobs: number
-  storage_path: string
+  storage_path?: string
+  output_path: string
+  gpu_acceleration: boolean
+  auto_cleanup: boolean
+  default_category?: string
+  default_language?: string
+  youtube_api_key?: string
+  youtube_client_id?: string
+  youtube_client_secret?: string
+  notify_on_ready?: boolean
+  webhook_url?: string
 }
 
 export function getSettings(): Promise<SystemSettings> {
