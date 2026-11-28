@@ -1,282 +1,508 @@
 'use client'
 
-import { useState } from 'react'
-
-const DEMO_CHANNELS = [
-  {
-    id: 1,
-    name: 'قناة المعرفة',
-    handle: '@knowledge_ar',
-    subs: '12.4K',
-    videos: 48,
-    niche: 'تاريخ وثقافة',
-    avatar: '📚',
-    color: '#6366f1',
-    connected: true,
-  },
-  {
-    id: 2,
-    name: 'تقنية بالعربي',
-    handle: '@tech_arabic',
-    subs: '8.2K',
-    videos: 31,
-    niche: 'تكنولوجيا وذكاء اصطناعي',
-    avatar: '💻',
-    color: '#10b981',
-    connected: true,
-  },
-  {
-    id: 3,
-    name: 'عالم العلوم',
-    handle: '@science_world_ar',
-    subs: '5.7K',
-    videos: 22,
-    niche: 'علوم وفضاء',
-    avatar: '🔬',
-    color: '#f59e0b',
-    connected: true,
-  },
-  {
-    id: 4,
-    name: 'مطبخي',
-    handle: '@my_kitchen_sa',
-    subs: '3.1K',
-    videos: 15,
-    niche: 'طبخ ووصفات سعودية',
-    avatar: '👨‍🍳',
-    color: '#ef4444',
-    connected: true,
-  },
-  {
-    id: 5,
-    name: 'رياضة وصحة',
-    handle: '@fitness_ar',
-    subs: '1.8K',
-    videos: 9,
-    niche: 'لياقة بدنية',
-    avatar: '💪',
-    color: '#8b5cf6',
-    connected: false,
-  },
-]
+import { useEffect, useState, useCallback } from 'react'
+import { getChannels, createChannel, deleteChannel, type Channel } from '@/lib/api'
 
 export default function ChannelsPage() {
+  const [channels, setChannels] = useState<Channel[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
   const [showAdd, setShowAdd] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
+  const [deletingId, setDeletingId] = useState<string | null>(null)
+
+  // Form state
+  const [form, setForm] = useState({
+    name: '',
+    description: '',
+    niche: '',
+    target_audience: '',
+  })
+
+  const load = useCallback(async () => {
+    try {
+      setError(null)
+      const data = await getChannels()
+      setChannels(data)
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : 'فشل تحميل القنوات')
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    load()
+  }, [load])
+
+  async function handleAdd(e: React.FormEvent) {
+    e.preventDefault()
+    if (!form.name.trim()) return
+    setSubmitting(true)
+    try {
+      const ch = await createChannel({
+        name: form.name.trim(),
+        description: form.description.trim() || undefined,
+        niche: form.niche.trim() || undefined,
+        target_audience: form.target_audience.trim() || undefined,
+        language: 'ar',
+      })
+      setChannels((prev: Channel[]) => [ch, ...prev])
+      setShowAdd(false)
+      setForm({ name: '', description: '', niche: '', target_audience: '' })
+    } catch (e: unknown) {
+      alert(e instanceof Error ? e.message : 'فشل إنشاء القناة')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  async function handleDelete(id: string, name: string) {
+    if (!confirm(`هل تريد حذف قناة "${name}"؟`)) return
+    setDeletingId(id)
+    try {
+      await deleteChannel(id)
+      setChannels((prev: Channel[]) => prev.filter((c: Channel) => c.id !== id))
+    } catch (e: unknown) {
+      alert(e instanceof Error ? e.message : 'فشل حذف القناة')
+    } finally {
+      setDeletingId(null)
+    }
+  }
 
   return (
-    <div className="p-6 space-y-6 arabic" dir="rtl">
+    <div className="arabic" style={{ padding: 32 }}>
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          marginBottom: 32,
+        }}
+      >
         <div>
-          <h1 className="text-2xl font-bold gradient-text mb-1">القنوات</h1>
-          <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
-            إدارة قنوات يوتيوب المرتبطة بالاستوديو
+          <h1
+            style={{ fontSize: 24, fontWeight: 700, color: 'var(--text-primary)', margin: 0 }}
+          >
+            القنوات
+          </h1>
+          <p style={{ color: 'var(--text-muted)', margin: '4px 0 0', fontSize: 14 }}>
+            إدارة قنوات يوتيوب الخاصة بك
           </p>
         </div>
         <button
           onClick={() => setShowAdd(true)}
-          className="flex items-center gap-2 px-4 py-2 rounded-xl font-medium text-sm transition-all hover:scale-[1.02]"
           style={{
-            background: 'linear-gradient(135deg, #6366f1, #818cf8)',
-            color: 'white',
+            background: 'var(--accent)',
+            color: '#fff',
+            border: 'none',
+            borderRadius: 10,
+            padding: '10px 20px',
+            fontSize: 14,
+            fontWeight: 600,
+            cursor: 'pointer',
+            fontFamily: 'inherit',
           }}
         >
-          <span>+</span>
-          <span>قناة جديدة</span>
+          + إضافة قناة
         </button>
       </div>
 
-      {/* Stats bar */}
-      <div
-        className="rounded-2xl p-4 flex items-center gap-6"
-        style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}
-      >
-        {[
-          { label: 'إجمالي القنوات', value: '5' },
-          { label: 'مرتبطة', value: '4' },
-          { label: 'إجمالي المشتركين', value: '31.2K' },
-          { label: 'إجمالي المقاطع', value: '125' },
-        ].map((s) => (
-          <div key={s.label} className="flex-1 text-center">
-            <div className="text-xl font-black" style={{ color: 'var(--text-primary)' }}>{s.value}</div>
-            <div className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>{s.label}</div>
-          </div>
-        ))}
-      </div>
+      {/* Loading / error */}
+      {loading && (
+        <div style={{ textAlign: 'center', color: 'var(--text-muted)', padding: 60 }}>
+          جاري التحميل...
+        </div>
+      )}
 
-      {/* Channels grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {DEMO_CHANNELS.map((ch) => (
-          <div
-            key={ch.id}
-            className="rounded-2xl p-5 relative overflow-hidden transition-all hover:scale-[1.01]"
-            style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}
+      {!loading && error && (
+        <div
+          style={{
+            background: 'rgba(239,68,68,0.1)',
+            border: '1px solid var(--error)',
+            borderRadius: 10,
+            padding: '16px 20px',
+            color: 'var(--error)',
+            marginBottom: 24,
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+          }}
+        >
+          <span>{error}</span>
+          <button
+            onClick={load}
+            style={{
+              background: 'var(--error)',
+              color: '#fff',
+              border: 'none',
+              borderRadius: 8,
+              padding: '6px 14px',
+              cursor: 'pointer',
+              fontSize: 13,
+              fontFamily: 'inherit',
+            }}
           >
-            {/* Color accent */}
+            إعادة المحاولة
+          </button>
+        </div>
+      )}
+
+      {/* Empty state */}
+      {!loading && !error && channels.length === 0 && (
+        <div
+          style={{
+            textAlign: 'center',
+            padding: '80px 20px',
+            color: 'var(--text-muted)',
+          }}
+        >
+          <div style={{ fontSize: 48, marginBottom: 16 }}>📺</div>
+          <div style={{ fontSize: 18, fontWeight: 600, marginBottom: 8, color: 'var(--text-secondary)' }}>
+            لا توجد قنوات بعد
+          </div>
+          <div style={{ fontSize: 14, marginBottom: 24 }}>أضف قناتك الأولى للبدء</div>
+          <button
+            onClick={() => setShowAdd(true)}
+            style={{
+              background: 'var(--accent)',
+              color: '#fff',
+              border: 'none',
+              borderRadius: 10,
+              padding: '10px 24px',
+              fontSize: 14,
+              fontWeight: 600,
+              cursor: 'pointer',
+              fontFamily: 'inherit',
+            }}
+          >
+            + إضافة قناة
+          </button>
+        </div>
+      )}
+
+      {/* Channel grid */}
+      {!loading && channels.length > 0 && (
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))',
+            gap: 20,
+          }}
+        >
+          {channels.map((ch) => (
             <div
-              className="absolute top-0 right-0 w-24 h-24 rounded-full blur-2xl opacity-10"
-              style={{ background: ch.color }}
-            />
-
-            <div className="flex items-start gap-4 relative">
-              {/* Avatar */}
-              <div
-                className="w-14 h-14 rounded-2xl flex items-center justify-center text-2xl flex-shrink-0"
-                style={{ background: ch.color + '22', border: `1px solid ${ch.color}44` }}
-              >
-                {ch.avatar}
-              </div>
-
-              {/* Info */}
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2 mb-0.5">
-                  <span className="font-bold text-base" style={{ color: 'var(--text-primary)' }}>{ch.name}</span>
-                  {ch.connected ? (
-                    <span
-                      className="text-xs px-1.5 py-0.5 rounded-md"
-                      style={{ background: 'var(--success-glow)', color: 'var(--success)' }}
-                    >
-                      مرتبطة ✓
-                    </span>
-                  ) : (
-                    <span
-                      className="text-xs px-1.5 py-0.5 rounded-md"
-                      style={{ background: '#f59e0b22', color: '#f59e0b' }}
-                    >
-                      غير مرتبطة
-                    </span>
-                  )}
-                </div>
-                <div className="text-xs mb-2" style={{ color: 'var(--text-muted)' }}>{ch.handle}</div>
-                <div
-                  className="text-xs px-2 py-0.5 rounded-lg inline-block"
-                  style={{ background: ch.color + '22', color: ch.color }}
-                >
-                  {ch.niche}
-                </div>
-              </div>
-            </div>
-
-            {/* Stats */}
-            <div
-              className="flex items-center gap-4 mt-4 pt-4"
-              style={{ borderTop: '1px solid var(--border)' }}
+              key={ch.id}
+              style={{
+                background: 'var(--bg-card)',
+                border: '1px solid var(--border)',
+                borderRadius: 14,
+                padding: 20,
+                transition: 'border-color 0.2s',
+              }}
+              onMouseEnter={(e) =>
+                (e.currentTarget.style.borderColor = 'var(--border-light)')
+              }
+              onMouseLeave={(e) =>
+                (e.currentTarget.style.borderColor = 'var(--border)')
+              }
             >
-              <div>
-                <div className="font-bold" style={{ color: 'var(--text-primary)' }}>{ch.subs}</div>
-                <div className="text-xs" style={{ color: 'var(--text-muted)' }}>مشترك</div>
-              </div>
-              <div>
-                <div className="font-bold" style={{ color: 'var(--text-primary)' }}>{ch.videos}</div>
-                <div className="text-xs" style={{ color: 'var(--text-muted)' }}>مقطع</div>
-              </div>
-              <div className="flex-1" />
-              <button
-                className="text-xs px-3 py-1.5 rounded-xl transition-colors"
+              {/* Channel header */}
+              <div
                 style={{
-                  background: 'var(--bg-secondary)',
-                  color: 'var(--text-secondary)',
-                  border: '1px solid var(--border)',
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  justifyContent: 'space-between',
+                  marginBottom: 12,
                 }}
               >
-                إنشاء فيديو
-              </button>
-            </div>
-          </div>
-        ))}
+                <div
+                  style={{
+                    width: 44,
+                    height: 44,
+                    borderRadius: 10,
+                    background: 'linear-gradient(135deg, var(--accent), #8b5cf6)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    fontSize: 20,
+                    flexShrink: 0,
+                  }}
+                >
+                  📺
+                </div>
+                <button
+                  onClick={() => handleDelete(ch.id, ch.name)}
+                  disabled={deletingId === ch.id}
+                  style={{
+                    background: 'transparent',
+                    border: 'none',
+                    color: 'var(--text-muted)',
+                    cursor: 'pointer',
+                    padding: 4,
+                    borderRadius: 6,
+                    fontSize: 13,
+                    opacity: deletingId === ch.id ? 0.5 : 1,
+                  }}
+                  title="حذف القناة"
+                >
+                  {deletingId === ch.id ? '...' : '✕'}
+                </button>
+              </div>
 
-        {/* Add channel card */}
-        <button
-          onClick={() => setShowAdd(true)}
-          className="rounded-2xl p-5 flex flex-col items-center justify-center gap-3 transition-all hover:scale-[1.01]"
-          style={{
-            background: 'var(--bg-card)',
-            border: '2px dashed var(--border)',
-            color: 'var(--text-muted)',
-            minHeight: 160,
-          }}
-        >
-          <div
-            className="w-12 h-12 rounded-2xl flex items-center justify-center text-2xl"
-            style={{ background: 'var(--bg-secondary)' }}
-          >
-            +
-          </div>
-          <div className="text-sm font-medium">ربط قناة جديدة</div>
-          <div className="text-xs opacity-60">عبر YouTube Data API v3</div>
-        </button>
-      </div>
+              <div
+                style={{
+                  fontSize: 16,
+                  fontWeight: 700,
+                  color: 'var(--text-primary)',
+                  marginBottom: 4,
+                }}
+              >
+                {ch.name}
+              </div>
+              {ch.description && (
+                <div
+                  style={{
+                    fontSize: 13,
+                    color: 'var(--text-muted)',
+                    marginBottom: 12,
+                    lineHeight: 1.5,
+                  }}
+                >
+                  {ch.description}
+                </div>
+              )}
+
+              {/* Tags */}
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 16 }}>
+                {ch.niche && (
+                  <span
+                    style={{
+                      fontSize: 11,
+                      padding: '3px 10px',
+                      borderRadius: 20,
+                      background: 'var(--accent-glow)',
+                      color: 'var(--accent-hover)',
+                      border: '1px solid rgba(99,102,241,0.3)',
+                    }}
+                  >
+                    {ch.niche}
+                  </span>
+                )}
+                {ch.target_audience && (
+                  <span
+                    style={{
+                      fontSize: 11,
+                      padding: '3px 10px',
+                      borderRadius: 20,
+                      background: 'rgba(34,197,94,0.1)',
+                      color: 'var(--success)',
+                      border: '1px solid rgba(34,197,94,0.2)',
+                    }}
+                  >
+                    {ch.target_audience}
+                  </span>
+                )}
+              </div>
+
+              {/* Stats */}
+              <div
+                style={{
+                  display: 'flex',
+                  gap: 20,
+                  borderTop: '1px solid var(--border)',
+                  paddingTop: 12,
+                }}
+              >
+                <div>
+                  <div
+                    style={{ fontSize: 18, fontWeight: 700, color: 'var(--text-primary)' }}
+                  >
+                    {ch.video_count ?? 0}
+                  </div>
+                  <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>فيديو</div>
+                </div>
+                <div>
+                  <div
+                    style={{ fontSize: 18, fontWeight: 700, color: 'var(--text-primary)' }}
+                  >
+                    {(ch.total_views ?? 0).toLocaleString('ar-SA')}
+                  </div>
+                  <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>مشاهدة</div>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* Add channel modal */}
       {showAdd && (
         <div
-          className="fixed inset-0 flex items-center justify-center z-50"
-          style={{ background: 'rgba(0,0,0,0.6)', backdropFilter: 'blur(4px)' }}
-          onClick={() => setShowAdd(false)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0,0,0,0.6)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 100,
+            backdropFilter: 'blur(4px)',
+          }}
+          onClick={(e) => e.target === e.currentTarget && setShowAdd(false)}
         >
           <div
-            className="rounded-2xl p-6 w-full max-w-md mx-4"
-            style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}
-            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: 'var(--bg-card)',
+              border: '1px solid var(--border)',
+              borderRadius: 16,
+              padding: 32,
+              width: '100%',
+              maxWidth: 480,
+            }}
           >
-            <h3 className="font-bold text-lg mb-4" style={{ color: 'var(--text-primary)' }}>
-              ربط قناة يوتيوب
-            </h3>
-            <div className="space-y-3">
+            <h2
+              style={{
+                fontSize: 18,
+                fontWeight: 700,
+                color: 'var(--text-primary)',
+                marginBottom: 24,
+                marginTop: 0,
+              }}
+            >
+              إضافة قناة جديدة
+            </h2>
+            <form onSubmit={handleAdd} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
               <div>
-                <label className="block text-xs mb-1" style={{ color: 'var(--text-muted)' }}>اسم القناة</label>
+                <label style={{ fontSize: 13, color: 'var(--text-secondary)', display: 'block', marginBottom: 6 }}>
+                  اسم القناة *
+                </label>
                 <input
-                  className="w-full px-3 py-2 rounded-xl text-sm outline-none"
+                  value={form.name}
+                  onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+                  required
+                  placeholder="مثال: قناة التقنية العربية"
                   style={{
+                    width: '100%',
                     background: 'var(--bg-secondary)',
                     border: '1px solid var(--border)',
+                    borderRadius: 8,
+                    padding: '10px 14px',
                     color: 'var(--text-primary)',
+                    fontSize: 14,
+                    fontFamily: 'inherit',
+                    boxSizing: 'border-box',
+                    direction: 'rtl',
                   }}
-                  placeholder="مثال: قناة التعليم العربي"
                 />
               </div>
               <div>
-                <label className="block text-xs mb-1" style={{ color: 'var(--text-muted)' }}>YouTube Channel ID</label>
-                <input
-                  className="w-full px-3 py-2 rounded-xl text-sm outline-none"
+                <label style={{ fontSize: 13, color: 'var(--text-secondary)', display: 'block', marginBottom: 6 }}>
+                  الوصف
+                </label>
+                <textarea
+                  value={form.description}
+                  onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
+                  placeholder="وصف مختصر للقناة..."
+                  rows={3}
                   style={{
+                    width: '100%',
                     background: 'var(--bg-secondary)',
                     border: '1px solid var(--border)',
+                    borderRadius: 8,
+                    padding: '10px 14px',
                     color: 'var(--text-primary)',
+                    fontSize: 14,
+                    fontFamily: 'inherit',
+                    boxSizing: 'border-box',
+                    resize: 'vertical',
+                    direction: 'rtl',
                   }}
-                  placeholder="UCxxxxxxxxxxxxxxxxxx"
-                  dir="ltr"
                 />
               </div>
-              <div>
-                <label className="block text-xs mb-1" style={{ color: 'var(--text-muted)' }}>التخصص</label>
-                <input
-                  className="w-full px-3 py-2 rounded-xl text-sm outline-none"
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                <div>
+                  <label style={{ fontSize: 13, color: 'var(--text-secondary)', display: 'block', marginBottom: 6 }}>
+                    التخصص
+                  </label>
+                  <input
+                    value={form.niche}
+                    onChange={(e) => setForm((f) => ({ ...f, niche: e.target.value }))}
+                    placeholder="تقنية، رياضة..."
+                    style={{
+                      width: '100%',
+                      background: 'var(--bg-secondary)',
+                      border: '1px solid var(--border)',
+                      borderRadius: 8,
+                      padding: '10px 14px',
+                      color: 'var(--text-primary)',
+                      fontSize: 14,
+                      fontFamily: 'inherit',
+                      boxSizing: 'border-box',
+                      direction: 'rtl',
+                    }}
+                  />
+                </div>
+                <div>
+                  <label style={{ fontSize: 13, color: 'var(--text-secondary)', display: 'block', marginBottom: 6 }}>
+                    الجمهور المستهدف
+                  </label>
+                  <input
+                    value={form.target_audience}
+                    onChange={(e) => setForm((f) => ({ ...f, target_audience: e.target.value }))}
+                    placeholder="شباب، مهنيون..."
+                    style={{
+                      width: '100%',
+                      background: 'var(--bg-secondary)',
+                      border: '1px solid var(--border)',
+                      borderRadius: 8,
+                      padding: '10px 14px',
+                      color: 'var(--text-primary)',
+                      fontSize: 14,
+                      fontFamily: 'inherit',
+                      boxSizing: 'border-box',
+                      direction: 'rtl',
+                    }}
+                  />
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: 12, justifyContent: 'flex-end', marginTop: 8 }}>
+                <button
+                  type="button"
+                  onClick={() => setShowAdd(false)}
                   style={{
-                    background: 'var(--bg-secondary)',
+                    background: 'transparent',
                     border: '1px solid var(--border)',
-                    color: 'var(--text-primary)',
+                    borderRadius: 8,
+                    padding: '10px 20px',
+                    color: 'var(--text-secondary)',
+                    cursor: 'pointer',
+                    fontSize: 14,
+                    fontFamily: 'inherit',
                   }}
-                  placeholder="مثال: علوم وتكنولوجيا"
-                />
+                >
+                  إلغاء
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting || !form.name.trim()}
+                  style={{
+                    background: submitting ? 'var(--border)' : 'var(--accent)',
+                    border: 'none',
+                    borderRadius: 8,
+                    padding: '10px 20px',
+                    color: '#fff',
+                    cursor: submitting ? 'not-allowed' : 'pointer',
+                    fontSize: 14,
+                    fontWeight: 600,
+                    fontFamily: 'inherit',
+                  }}
+                >
+                  {submitting ? 'جاري الإنشاء...' : 'إنشاء القناة'}
+                </button>
               </div>
-            </div>
-            <div className="flex gap-3 mt-5">
-              <button
-                onClick={() => setShowAdd(false)}
-                className="flex-1 py-2 rounded-xl text-sm"
-                style={{ background: 'var(--bg-secondary)', color: 'var(--text-secondary)' }}
-              >
-                إلغاء
-              </button>
-              <button
-                onClick={() => setShowAdd(false)}
-                className="flex-1 py-2 rounded-xl text-sm font-medium"
-                style={{ background: 'linear-gradient(135deg, #6366f1, #818cf8)', color: 'white' }}
-              >
-                ربط القناة
-              </button>
-            </div>
+            </form>
           </div>
         </div>
       )}
