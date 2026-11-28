@@ -71,9 +71,31 @@ function JobCard({
           <div className="flex-1 min-w-0">
             <div className="flex items-start justify-between gap-3 flex-wrap">
               <div>
-                <h3 className="arabic font-semibold" style={{ color: 'var(--text-primary)', fontSize: '0.95rem' }}>
-                  {job.title}
-                </h3>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h3 className="arabic font-semibold" style={{ color: 'var(--text-primary)', fontSize: '0.95rem' }}>
+                    {job.title}
+                  </h3>
+                  {job.video_type && (
+                    <span
+                      className="arabic text-xs px-2 py-0.5 rounded-full flex-shrink-0"
+                      style={{
+                        background: job.video_type === 'short'
+                          ? '#8b5cf620'
+                          : job.video_type === 'teaser'
+                          ? '#f59e0b20'
+                          : 'var(--accent)20',
+                        color: job.video_type === 'short'
+                          ? '#8b5cf6'
+                          : job.video_type === 'teaser'
+                          ? '#f59e0b'
+                          : 'var(--accent)',
+                        border: `1px solid ${job.video_type === 'short' ? '#8b5cf640' : job.video_type === 'teaser' ? '#f59e0b40' : 'var(--accent)40'}`,
+                      }}
+                    >
+                      {job.video_type === 'short' ? '📱 شورت' : job.video_type === 'teaser' ? '🎬 تيزر' : '🎥 طويل'}
+                    </span>
+                  )}
+                </div>
                 <div className="flex items-center gap-3 mt-1 flex-wrap">
                   <span className="arabic text-xs" style={{ color: 'var(--text-muted)' }}>{job.channel_name}</span>
                   <span style={{ color: 'var(--border)' }}>·</span>
@@ -283,6 +305,7 @@ function NewJobModal({
   const [topic, setTopic] = useState('')
   const [channelId, setChannelId] = useState(channels[0]?.id ?? '')
   const [durationIdx, setDurationIdx] = useState(0)
+  const [videoType, setVideoType] = useState<'long' | 'short'>('long')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -292,11 +315,22 @@ function NewJobModal({
     setSubmitting(true)
     setError(null)
     try {
-      const job = await createJob({
-        topic: topic.trim(),
-        channel_id: channelId,
-        duration_minutes: DURATION_OPTIONS[durationIdx].minutes,
-      })
+      const job = await createJob(
+        videoType === 'short'
+          ? {
+              topic: topic.trim(),
+              channel_id: channelId,
+              video_type: 'short',
+              generate_shorts: true,
+              generate_teaser: false,
+              duration_minutes: 1,
+            }
+          : {
+              topic: topic.trim(),
+              channel_id: channelId,
+              duration_minutes: DURATION_OPTIONS[durationIdx].minutes,
+            },
+      )
       onCreated(job)
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'فشل إنشاء المهمة')
@@ -330,6 +364,31 @@ function NewJobModal({
         )}
 
         <div className="flex flex-col gap-4">
+          {/* Video type toggle */}
+          <div>
+            <label className="arabic text-sm block mb-1.5" style={{ color: 'var(--text-secondary)' }}>
+              نوع الفيديو
+            </label>
+            <div className="flex gap-2">
+              {(['long', 'short'] as const).map((t) => (
+                <button
+                  type="button"
+                  key={t}
+                  onClick={() => setVideoType(t)}
+                  className="flex-1 py-2.5 rounded-xl arabic text-sm transition-all"
+                  style={{
+                    background: videoType === t ? (t === 'short' ? '#8b5cf6' : 'var(--accent)') : 'var(--bg-secondary)',
+                    color: videoType === t ? 'white' : 'var(--text-secondary)',
+                    border: `1px solid ${videoType === t ? 'transparent' : 'var(--border)'}`,
+                    fontWeight: videoType === t ? '600' : '400',
+                  }}
+                >
+                  {t === 'long' ? '🎥 فيديو طويل' : '📱 شورت فقط'}
+                </button>
+              ))}
+            </div>
+          </div>
+
           <div>
             <label className="arabic text-sm block mb-1.5" style={{ color: 'var(--text-secondary)' }}>
               الموضوع أو الكلمة المفتاحية
@@ -382,28 +441,30 @@ function NewJobModal({
             )}
           </div>
 
-          <div>
-            <label className="arabic text-sm block mb-1.5" style={{ color: 'var(--text-secondary)' }}>
-              مدة الفيديو المستهدفة
-            </label>
-            <div className="flex gap-2">
-              {DURATION_OPTIONS.map((d, i) => (
-                <button
-                  type="button"
-                  key={i}
-                  onClick={() => setDurationIdx(i)}
-                  className="flex-1 py-2 rounded-xl text-xs arabic transition-all"
-                  style={{
-                    background: durationIdx === i ? 'var(--accent)' : 'var(--bg-secondary)',
-                    color: durationIdx === i ? 'white' : 'var(--text-secondary)',
-                    border: `1px solid ${durationIdx === i ? 'transparent' : 'var(--border)'}`,
-                  }}
-                >
-                  {d.label}
-                </button>
-              ))}
+          {videoType === 'long' && (
+            <div>
+              <label className="arabic text-sm block mb-1.5" style={{ color: 'var(--text-secondary)' }}>
+                مدة الفيديو المستهدفة
+              </label>
+              <div className="flex gap-2">
+                {DURATION_OPTIONS.map((d, i) => (
+                  <button
+                    type="button"
+                    key={i}
+                    onClick={() => setDurationIdx(i)}
+                    className="flex-1 py-2 rounded-xl text-xs arabic transition-all"
+                    style={{
+                      background: durationIdx === i ? 'var(--accent)' : 'var(--bg-secondary)',
+                      color: durationIdx === i ? 'white' : 'var(--text-secondary)',
+                      border: `1px solid ${durationIdx === i ? 'transparent' : 'var(--border)'}`,
+                    }}
+                  >
+                    {d.label}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
 
           <div className="flex gap-3 mt-2">
             <button
@@ -436,7 +497,7 @@ function NewJobModal({
 
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
-type FilterKey = 'all' | JobStatus
+type FilterKey = 'all' | JobStatus | 'shorts'
 
 export default function JobsPage() {
   const [jobs, setJobs] = useState<Job[]>([])
@@ -521,6 +582,7 @@ export default function JobsPage() {
   // ── Filter tabs ────────────────────────────────────────────────────────────
   const filters: { key: FilterKey; label: string }[] = [
     { key: 'all', label: 'الكل' },
+    { key: 'shorts', label: 'شورت' },
     { key: 'processing', label: 'جاري' },
     { key: 'pending_approval', label: 'بانتظار الموافقة' },
     { key: 'queued', label: 'في الانتظار' },
@@ -529,10 +591,19 @@ export default function JobsPage() {
   ]
 
   function countFor(key: FilterKey) {
-    return key === 'all' ? jobs.length : jobs.filter((j) => j.status === key).length
+    return key === 'all'
+      ? jobs.length
+      : key === 'shorts'
+      ? jobs.filter((j) => j.video_type === 'short').length
+      : jobs.filter((j) => j.status === key).length
   }
 
-  const filtered = filter === 'all' ? jobs : jobs.filter((j) => j.status === filter)
+  const filtered =
+    filter === 'all'
+      ? jobs
+      : filter === 'shorts'
+      ? jobs.filter((j) => j.video_type === 'short')
+      : jobs.filter((j) => j.status === filter)
 
   // ── Render ─────────────────────────────────────────────────────────────────
   if (loading) {

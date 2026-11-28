@@ -100,6 +100,7 @@ export interface Job {
   channel_id: string
   channel_name: string
   status: JobStatus
+  video_type?: 'long' | 'short' | 'teaser'
   progress: number
   current_step: string
   created_at: string
@@ -121,6 +122,9 @@ export interface CreateJobPayload {
   topic: string
   channel_id: string
   duration_minutes?: number
+  video_type?: 'long' | 'short'
+  generate_shorts?: boolean
+  generate_teaser?: boolean
 }
 
 export function getJobs(status?: JobStatus): Promise<Job[]> {
@@ -171,20 +175,21 @@ export function getYouTubeStatus(): Promise<{ connected: boolean; email?: string
 
 // ─── Voice ───────────────────────────────────────────────────────────────────
 
-export interface VoiceUploadResult {
-  voice_id: string
-  name: string
-  duration_seconds: number
-  sample_rate: number
+/** Matches backend VoiceSampleResponse */
+export interface VoiceSample {
+  channel_id: number
+  channel_name: string
+  voice_sample_path: string | null
+  has_voice_model: boolean
 }
 
 export async function uploadVoiceSample(
   file: File,
-  voiceName?: string,
-): Promise<VoiceUploadResult> {
+  channelId: number,
+): Promise<VoiceSample> {
   const form = new FormData()
   form.append('file', file)
-  form.append('voice_name', voiceName ?? file.name.replace(/\.[^/.]+$/, ''))
+  form.append('channel_id', String(channelId))
   form.append('permission_confirmed', 'true') // gate: front-end enforces checkbox
 
   const res = await fetch(`${BASE}/api/voice/upload`, {
@@ -196,13 +201,6 @@ export async function uploadVoiceSample(
     throw new Error(err.detail ?? `HTTP ${res.status}`)
   }
   return res.json()
-}
-
-export interface VoiceSample {
-  id: string
-  name: string
-  duration_seconds: number
-  created_at: string
 }
 
 export function getVoiceSamples(): Promise<VoiceSample[]> {
