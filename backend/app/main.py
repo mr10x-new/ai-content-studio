@@ -1,0 +1,185 @@
+"""
+AI Content Studio — FastAPI Main Application
+Local-only, zero-cost, Saudi Arabic voice cloning video production platform.
+"""
+
+from contextlib import asynccontextmanager
+import os
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from loguru import logger
+import sqlalchemy as sa
+from sqlalchemy import create_engine, text
+
+# ---------------------------------------------------------------------------
+# Database setup (SQLite — local, zero-cost)
+# ---------------------------------------------------------------------------
+
+DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:////app/data/ai_content_studio.db")
+engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
+
+CREATE_TABLES_SQL = """
+CREATE TABLE IF NOT EXISTS channels (
+    id              TEXT PRIMARY KEY,
+    name            TEXT NOT NULL,
+    niche           TEXT,
+    language        TEXT DEFAULT 'ar',
+    youtube_channel_id TEXT,
+    youtube_credentials TEXT,
+    voice_model_path TEXT,
+    created_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS jobs (
+    id              TEXT PRIMARY KEY,
+    channel_id      TEXT NOT NULL,
+    topic           TEXT NOT NULL,
+    keywords        TEXT DEFAULT '[]',
+    target_duration_minutes INTEGER DEFAULT 10,
+    generate_shorts  INTEGER DEFAULT 1,
+    generate_teaser  INTEGER DEFAULT 1,
+    status          TEXT DEFAULT 'pending',
+    progress        REAL DEFAULT 0.0,
+    current_step    TEXT DEFAULT 'Queued',
+    main_video_path TEXT,
+    shorts_paths    TEXT DEFAULT '[]',
+    teaser_path     TEXT,
+    youtube_video_id TEXT,
+    error_message   TEXT,
+    script_data     TEXT,
+    created_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (channel_id) REFERENCES channels(id)
+);
+
+CREATE TABLE IF NOT EXISTS voice_models (
+    id              TEXT PRIMARY KEY,
+    channel_id      TEXT NOT NULL UNIQUE,
+    source_url      TEXT,
+    reference_audio_path TEXT,
+    model_path      TEXT,
+    status          TEXT DEFAULT 'pending',
+    created_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (channel_id) REFERENCES channels(id)
+);
+"""
+
+
+def init_db() -> None:
+    """Create all tables if they don't exist."""
+    with engine.connect() as conn:
+        for statement in CREATE_TABLES_SQL.strip().split(";"):
+            stmt = statement.strip()
+            if stmt:
+                conn.execute(text(stmt))
+        conn.commit()
+    logger.info("Database initialized (SQLite)")
+
+
+# ---------------------------------------------------------------------------
+# App lifespan
+# ---------------------------------------------------------------------------
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    logger.info("Starting AI Content Studio backend…")
+    init_db()
+    yield
+    logger.info("Shutting down AI Content Studio backend…")
+
+
+# ---------------------------------------------------------------------------
+# FastAPI app
+# ---------------------------------------------------------------------------
+
+app = FastAPI(
+    title="AI Content Studio",
+    description="Local zero-cost automated YouTube video production — Saudi Arabic dialect",
+    version="1.0.0",
+    lifespan=lifespan,
+)
+
+# ---------------------------------------------------------------------------
+# CORS — allow frontend (Railway + local dev)
+# ---------------------------------------------------------------------------
+
+ALLOWED_ORIGINS = [
+    "http://localhost:3000",
+    "http://localhost:3001",
+    os.getenv("FRONTEND_URL", "https://ai-content-studio-production.up.railway.app"),
+]
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=ALLOWED_ORIGINS,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# ---------------------------------------------------------------------------
+# Routers
+# ---------------------------------------------------------------------------
+
+from app.api import channels, jobs, voice, youtube  # noqa: E402  (after app creation)
+
+app.include_router(channels.router, prefix="/api/channels", tags=["channels"])
+app.include_router(jobs.router,     prefix="/api/jobs",     tags=["jobs"])
+app.include_router(voice.router,    prefix="/api/voice",    tags=["voice"])
+app.include_router(youtube.router,  prefix="/api/youtube",  tags=["youtube"])
+
+# ---------------------------------------------------------------------------
+# Health / root
+# ---------------------------------------------------------------------------
+
+@app.get("/", include_in_schema=False)
+async def root():
+    return {"status": "ok", "app": "AI Content Studio", "version": "1.0.0"}
+
+
+@app.get("/health", tags=["system"])
+async def health():
+    """Health check — returns DB status and Celery/Redis reachability."""
+    db_ok = False
+    try:
+        with engine.connect() as conn:
+            conn.execute(text("SELECT 1"))
+        db_ok = True
+    except Exception as exc:
+        logger.warning(f"DB health check failed: {exc}")
+
+    redis_ok = False
+    try:
+        import redis as redis_lib
+        r = redis_lib.Redis.from_url(
+            os.getenv("REDIS_URL", "redis://redis:6379/0"), socket_timeout=2
+        )
+        r.ping()
+        redis_ok = True
+    except Exception as exc:
+        logger.warning(f"Redis health check failed: {exc}")
+
+    ollama_ok = False
+    try:
+        import httpx
+        resp = httpx.get(
+            os.getenv("OLLAMA_URL", "http://ollama:11434") + "/api/tags",
+            timeout=3,
+        )
+        ollama_ok = resp.status_code == 200
+    except Exception as exc:
+        logger.warning(f"Ollama health check failed: {exc}")
+
+    overall = "healthy" if (db_ok and redis_ok) else "degraded"
+    return JSONResponse(
+        status_code=200 if overall == "healthy" else 503,
+        content={
+            "status": overall,
+            "db": db_ok,
+            "redis": redis_ok,
+            "ollama": ollama_ok,
+        },
+    )

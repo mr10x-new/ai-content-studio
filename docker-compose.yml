@@ -1,0 +1,191 @@
+version: "3.9"
+
+# ============================================================
+# AI Content Studio — Full Local Stack
+# RTX 5060 GPU passthrough for Ollama + Celery worker
+# Zero-cost: all services run locally
+# ============================================================
+
+networks:
+  studio_net:
+    driver: bridge
+
+volumes:
+  studio_data:
+    driver: local
+  redis_data:
+    driver: local
+  ollama_data:
+    driver: local
+
+x-gpu-deploy: &gpu-deploy
+  deploy:
+    resources:
+      reservations:
+        devices:
+          - driver: nvidia
+            count: 1
+            capabilities: [gpu, compute, video]
+
+x-common-env: &common-env
+  DATABASE_URL: sqlite:////app/data/ai_content_studio.db
+  REDIS_URL: redis://redis:6379/0
+  OLLAMA_BASE_URL: http://ollama:11434
+  DATA_DIR: /app/data
+  VOICES_DIR: /app/data/voices
+  VIDEOS_DIR: /app/data/videos
+  SHORTS_DIR: /app/data/shorts
+  TEASERS_DIR: /app/data/teasers
+  SCRIPTS_DIR: /app/data/scripts
+  TEMP_DIR: /app/data/temp
+
+services:
+
+  # ----------------------------------------------------------
+  # Redis — Celery broker + result backend
+  # ----------------------------------------------------------
+  redis:
+    image: redis:7.2-alpine
+    container_name: studio_redis
+    restart: unless-stopped
+    networks:
+      - studio_net
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes --maxmemory 512mb --maxmemory-policy allkeys-lru
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  # ----------------------------------------------------------
+  # Ollama — Local LLM (llama3.1:8b for Saudi Arabic scripts)
+  # GPU: RTX 5060 via NVIDIA Container Toolkit
+  # ----------------------------------------------------------
+  ollama:
+    image: ollama/ollama:latest
+    container_name: studio_ollama
+    restart: unless-stopped
+    networks:
+      - studio_net
+    volumes:
+      - ollama_data:/root/.ollama
+    environment:
+      OLLAMA_KEEP_ALIVE: 24h
+      OLLAMA_NUM_PARALLEL: 1
+    ports:
+      - "11434:11434"
+    <<: *gpu-deploy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:11434/api/tags"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+
+  # ----------------------------------------------------------
+  # API — FastAPI backend
+  # No GPU needed (video encoding handled by worker)
+  # ----------------------------------------------------------
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    image: ai-content-studio-backend:latest
+    container_name: studio_api
+    restart: unless-stopped
+    networks:
+      - studio_net
+    volumes:
+      - studio_data:/app/data
+    environment:
+      <<: *common-env
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET}
+      GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-http://localhost:8000/api/youtube/auth/callback}
+      SECRET_KEY: ${SECRET_KEY:-change-me-in-production-32chars}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:3000,http://localhost:3001}
+    ports:
+      - "8000:8000"
+    depends_on:
+      redis:
+        condition: service_healthy
+      ollama:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    command: >
+      uvicorn app.main:app
+      --host 0.0.0.0
+      --port 8000
+      --workers 2
+      --log-level info
+
+  # ----------------------------------------------------------
+  # Worker — Celery worker with GPU for ffmpeg NVENC + TTS
+  # ONE GPU task at a time (worker_prefetch_multiplier=1)
+  # RTX 5060 passthrough: h264_nvenc encoding + XTTS v2 TTS
+  # ----------------------------------------------------------
+  worker:
+    image: ai-content-studio-backend:latest
+    container_name: studio_worker
+    restart: unless-stopped
+    networks:
+      - studio_net
+    volumes:
+      - studio_data:/app/data
+    environment:
+      <<: *common-env
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET}
+      NVIDIA_VISIBLE_DEVICES: all
+      NVIDIA_DRIVER_CAPABILITIES: compute,video,utility
+    depends_on:
+      redis:
+        condition: service_healthy
+      ollama:
+        condition: service_healthy
+      api:
+        condition: service_started
+    <<: *gpu-deploy
+    command: >
+      celery -A app.celery_app worker
+      --loglevel=info
+      --concurrency=1
+      --prefetch-multiplier=1
+      --queues=video,script
+      --hostname=gpu-worker@%h
+    healthcheck:
+      test: ["CMD", "celery", "-A", "app.celery_app", "inspect", "ping", "--timeout", "5"]
+      interval: 60s
+      timeout: 15s
+      retries: 3
+      start_period: 90s
+
+  # ----------------------------------------------------------
+  # Flower — Celery task monitor (optional, dev only)
+  # Access at http://localhost:5555
+  # Comment out in production if not needed
+  # ----------------------------------------------------------
+  flower:
+    image: mher/flower:2.0
+    container_name: studio_flower
+    restart: unless-stopped
+    networks:
+      - studio_net
+    environment:
+      CELERY_BROKER_URL: redis://redis:6379/0
+      FLOWER_PORT: 5555
+    ports:
+      - "5555:5555"
+    depends_on:
+      redis:
+        condition: service_healthy
+    profiles:
+      - dev

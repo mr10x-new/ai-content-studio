@@ -1,0 +1,184 @@
+version: "3.9"
+
+networks:
+  studio_net:
+    driver: bridge
+
+volumes:
+  redis_data:
+  ollama_data:
+  comfyui_models:
+  sqlite_data:
+  outputs:
+
+services:
+
+  # ─────────────────────────────────────────
+  # Redis — Task Queue & Cache
+  # ─────────────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: studio_redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - studio_net
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ─────────────────────────────────────────
+  # Ollama — Local LLM (Qwen2.5)
+  # ─────────────────────────────────────────
+  ollama:
+    image: ollama/ollama:latest
+    container_name: studio_ollama
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    environment:
+      - OLLAMA_ORIGINS=*
+      - CUDA_VISIBLE_DEVICES=0
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    networks:
+      - studio_net
+    restart: unless-stopped
+
+  # ─────────────────────────────────────────
+  # ComfyUI — Image & Video Generation
+  # ─────────────────────────────────────────
+  comfyui:
+    image: yanwk/comfyui-boot:cu124
+    container_name: studio_comfyui
+    ports:
+      - "8188:8188"
+    volumes:
+      - comfyui_models:/root/ComfyUI/models
+      - ./comfyui/custom_nodes:/root/ComfyUI/custom_nodes
+      - outputs:/root/ComfyUI/output
+    environment:
+      - CUDA_VISIBLE_DEVICES=0
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    networks:
+      - studio_net
+    restart: unless-stopped
+
+  # ─────────────────────────────────────────
+  # Coqui XTTS v2 — Text-to-Speech + Voice Cloning
+  # ─────────────────────────────────────────
+  tts:
+    build:
+      context: ./tts
+      dockerfile: Dockerfile
+    container_name: studio_tts
+    ports:
+      - "5002:5002"
+    volumes:
+      - ./tts/voice_samples:/app/voice_samples
+      - outputs:/app/outputs
+    environment:
+      - CUDA_VISIBLE_DEVICES=0
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    networks:
+      - studio_net
+    restart: unless-stopped
+
+  # ─────────────────────────────────────────
+  # FastAPI Backend
+  # ─────────────────────────────────────────
+  backend:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    container_name: studio_backend
+    ports:
+      - "8000:8000"
+    volumes:
+      - sqlite_data:/app/data
+      - outputs:/app/outputs
+      - ../voice-samples:/app/voice_samples:ro
+    environment:
+      - REDIS_URL=redis://redis:6379/0
+      - OLLAMA_URL=http://ollama:11434
+      - COMFYUI_URL=http://comfyui:8188
+      - TTS_URL=http://tts:5002
+      - DATABASE_URL=sqlite:////app/data/ai_content_studio.db
+      - OUTPUT_DIR=/app/outputs
+      - SAUDI_VOICE_SAMPLE=/app/voice_samples/saudi-reference/reference.wav
+    depends_on:
+      redis:
+        condition: service_healthy
+    networks:
+      - studio_net
+    restart: unless-stopped
+
+  # ─────────────────────────────────────────
+  # Celery Worker — Background Tasks
+  # ─────────────────────────────────────────
+  worker:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    container_name: studio_worker
+    command: celery -A app.celery_app worker --loglevel=info --concurrency=1 --prefetch-multiplier=1 --queues=video,script
+    volumes:
+      - sqlite_data:/app/data
+      - outputs:/app/outputs
+      - ../voice-samples:/app/voice_samples:ro
+    environment:
+      - REDIS_URL=redis://redis:6379/0
+      - OLLAMA_URL=http://ollama:11434
+      - COMFYUI_URL=http://comfyui:8188
+      - TTS_URL=http://tts:5002
+      - DATABASE_URL=sqlite:////app/data/ai_content_studio.db
+      - OUTPUT_DIR=/app/outputs
+      - SAUDI_VOICE_SAMPLE=/app/voice_samples/saudi-reference/reference.wav
+    depends_on:
+      - redis
+      - backend
+    networks:
+      - studio_net
+    restart: unless-stopped
+
+  # ─────────────────────────────────────────
+  # Next.js Frontend
+  # ─────────────────────────────────────────
+  frontend:
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile
+    container_name: studio_frontend
+    ports:
+      - "3000:3000"
+    environment:
+      - NEXT_PUBLIC_API_URL=http://localhost:8000
+      - NEXT_PUBLIC_WS_URL=ws://localhost:8000/ws
+    depends_on:
+      - backend
+    networks:
+      - studio_net
+    restart: unless-stopped
