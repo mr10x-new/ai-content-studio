@@ -255,7 +255,7 @@ function VoiceSettings() {
     setUploadSuccess(null)
     try {
       const result = await uploadVoiceSample(selectedFile)
-      setUploadSuccess(`تم رفع العينة "${result.name}" بنجاح`)
+      setUploadSuccess(`تم رفع العينة "${result.channel_name}" بنجاح`)
       setSelectedFile(null)
       setPermissionConfirmed(false)
       if (fileInputRef.current) fileInputRef.current.value = ''
