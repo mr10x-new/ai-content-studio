@@ -185,11 +185,11 @@ export interface VoiceSample {
 
 export async function uploadVoiceSample(
   file: File,
-  channelId: number,
+  channelId?: number,
 ): Promise<VoiceSample> {
   const form = new FormData()
   form.append('file', file)
-  form.append('channel_id', String(channelId))
+  if (channelId !== undefined) form.append('channel_id', String(channelId))
   form.append('permission_confirmed', 'true') // gate: front-end enforces checkbox
 
   const res = await fetch(`${BASE}/api/voice/upload`, {
