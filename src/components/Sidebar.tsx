@@ -90,10 +90,10 @@ export default function Sidebar({ currentPage, onNavigate }: SidebarProps) {
 
   const services = health
     ? [
-        { label: 'Ollama', ok: health.services.ollama },
-        { label: 'TTS', ok: health.services.tts },
-        { label: 'Redis', ok: health.services.redis },
-        { label: 'Celery', ok: health.services.celery },
+        { label: 'Ollama', ok: health.services?.ollama },
+        { label: 'TTS', ok: health.services?.tts },
+        { label: 'Redis', ok: health.services?.redis },
+        { label: 'Celery', ok: health.services?.celery },
       ]
     : [
         { label: 'Ollama', ok: null },
