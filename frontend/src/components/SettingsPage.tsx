@@ -269,11 +269,6 @@ function VoiceSettings() {
     }
   }
 
-  function formatDuration(secs: number) {
-    const m = Math.floor(secs / 60)
-    const s = Math.round(secs % 60)
-    return `${m}:${String(s).padStart(2, '0')}`
-  }
 
   return (
     <SettingsSection title="استنساخ الصوت" icon="🎙️">
@@ -298,20 +293,19 @@ function VoiceSettings() {
           <div className="space-y-2">
             {samples.map((s) => (
               <div
-                key={s.id}
+                key={s.channel_id}
                 className="flex items-center justify-between px-4 py-3 rounded-lg bg-[var(--bg-secondary)] border border-[var(--border)]"
               >
                 <div className="flex items-center gap-3">
                   <span className="text-lg">🎵</span>
                   <div>
-                    <p className="text-sm font-medium text-[var(--text-primary)]">{s.name}</p>
+                    <p className="text-sm font-medium text-[var(--text-primary)]">{s.channel_name}</p>
                     <p className="text-xs text-[var(--text-muted)]">
-                      {formatDuration(s.duration_seconds)} •{' '}
-                      {new Date(s.created_at).toLocaleDateString('ar-SA')}
+                      {s.has_voice_model ? 'نموذج صوتي جاهز' : 'لا يوجد نموذج صوتي'}
                     </p>
                   </div>
                 </div>
-                <StatusBadge connected />
+                <StatusBadge connected={s.has_voice_model} />
               </div>
             ))}
           </div>
