@@ -219,3 +219,6 @@ export function saveSettings(data: Partial<SystemSettings>): Promise<SystemSetti
     body: JSON.stringify(data),
   })
 }
+
+/** Alias for saveSettings — used by SettingsPage */
+export const updateSettings = saveSettings
