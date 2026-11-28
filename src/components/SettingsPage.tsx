@@ -431,11 +431,11 @@ function SystemSettingsSection({
   ]
 
   const diskUsedGb = health
-    ? (health.disk_total_gb - health.disk_free_gb).toFixed(1)
+    ? ((health.disk_total_gb ?? 0) - (health.disk_free_gb ?? 0)).toFixed(1)
     : '—'
-  const diskTotalGb = health ? health.disk_total_gb.toFixed(0) : '—'
-  const diskPercent = health
-    ? Math.round(((health.disk_total_gb - health.disk_free_gb) / health.disk_total_gb) * 100)
+  const diskTotalGb = health ? (health.disk_total_gb ?? 0).toFixed(0) : '—'
+  const diskPercent = health && health.disk_total_gb
+    ? Math.round((((health.disk_total_gb ?? 0) - (health.disk_free_gb ?? 0)) / health.disk_total_gb) * 100)
     : 0
 
   return (
@@ -484,7 +484,7 @@ function SystemSettingsSection({
             />
           </div>
           <p className="text-xs text-[var(--text-muted)] mt-1">
-            متاح: {health.disk_free_gb.toFixed(1)} GB
+            متاح: {(health.disk_free_gb ?? 0).toFixed(1)} GB
           </p>
         </div>
       )}
