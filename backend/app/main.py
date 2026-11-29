@@ -129,12 +129,13 @@ app.add_middleware(
 # Routers
 # ---------------------------------------------------------------------------
 
-from app.api import channels, jobs, voice, youtube  # noqa: E402  (after app creation)
+from app.api import channels, jobs, settings, voice, youtube  # noqa: E402  (after app creation)
 
 app.include_router(channels.router, prefix="/api/channels", tags=["channels"])
 app.include_router(jobs.router,     prefix="/api/jobs",     tags=["jobs"])
 app.include_router(voice.router,    prefix="/api/voice",    tags=["voice"])
 app.include_router(youtube.router,  prefix="/api/youtube",  tags=["youtube"])
+app.include_router(settings.router, prefix="/api/settings", tags=["settings"])
 
 # ---------------------------------------------------------------------------
 # Health / root

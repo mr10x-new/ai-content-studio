@@ -21,7 +21,9 @@ from app.models.schemas import (
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/api/voice", tags=["voice"])
+# prefix is applied in main.py (include_router prefix="/api/voice"); setting it
+# here too would double it to /api/voice/api/voice/...
+router = APIRouter(tags=["voice"])
 
 DB_URL = "sqlite:////app/data/ai_content_studio.db"
 VOICE_DIR = Path("/app/data/voices")
