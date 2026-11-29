@@ -178,13 +178,39 @@ async def health():
     except Exception as exc:
         logger.warning(f"Ollama health check failed: {exc}")
 
-    overall = "healthy" if (db_ok and redis_ok) else "degraded"
+    # TTS (Coqui) runs in-process in the worker; the package being importable
+    # is a good lightweight signal that TTS capability is available.
+    tts_ok = False
+    try:
+        import importlib.util
+        tts_ok = importlib.util.find_spec("TTS") is not None
+    except Exception as exc:
+        logger.warning(f"TTS health check failed: {exc}")
+
+    # Celery: any worker answering a ping over the Redis broker
+    celery_ok = False
+    try:
+        from app.celery_app import celery_app
+        celery_ok = bool(celery_app.control.inspect(timeout=2).ping())
+    except Exception as exc:
+        logger.warning(f"Celery health check failed: {exc}")
+
+    services = {
+        "ollama": ollama_ok,
+        "tts": tts_ok,
+        "redis": redis_ok,
+        "celery": celery_ok,
+    }
+    overall = "healthy" if (db_ok and redis_ok and ollama_ok) else "degraded"
+    # Always 200 so the frontend can read per-service booleans instead of
+    # treating a single degraded service as a total failure.
     return JSONResponse(
-        status_code=200 if overall == "healthy" else 503,
+        status_code=200,
         content={
             "status": overall,
             "db": db_ok,
-            "redis": redis_ok,
-            "ollama": ollama_ok,
+            "services": services,
+            # flat keys kept for backward compatibility
+            **services,
         },
     )
