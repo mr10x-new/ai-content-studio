@@ -78,8 +78,9 @@ services:
     ports:
       - "11434:11434"
     <<: *gpu-deploy
+    # The ollama image ships no curl, so probe with its own CLI instead
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:11434/api/tags"]
+      test: ["CMD", "ollama", "list"]
       interval: 30s
       timeout: 10s
       retries: 5
