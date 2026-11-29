@@ -24,6 +24,10 @@ REDIS_URL = os.getenv("REDIS_URL", "redis://redis:6379/0")
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:////app/data/ai_content_studio.db")
 OUTPUT_DIR = Path(os.getenv("OUTPUT_DIR", "/app/outputs"))
 VOICE_MODELS_DIR = Path(os.getenv("VOICE_MODELS_DIR", "/app/voice_models"))
+# Arabic-capable font (installed via fonts-noto-core) for ffmpeg title overlays
+ARABIC_FONT = os.getenv(
+    "ARABIC_FONT", "/usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf"
+)
 
 # DB helpers
 engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
@@ -80,8 +84,9 @@ def _run_tts(text: str, output_path: str, voice_model_path: Optional[str] = None
     """
     output_path = str(output_path)
 
+    # 1) If the channel has a cloned voice model (user uploaded a sample with
+    #    consent), use Coqui XTTS voice cloning with that reference.
     if voice_model_path and Path(voice_model_path).exists():
-        # Coqui TTS with voice cloning
         cmd = [
             "tts",
             "--text", text,
@@ -91,21 +96,22 @@ def _run_tts(text: str, output_path: str, voice_model_path: Optional[str] = None
             "--language_idx", "ar",
             "--out_path", output_path,
         ]
-    else:
-        # Fallback: Coqui XTTS multilingual (no voice clone)
-        cmd = [
-            "tts",
-            "--text", text,
-            "--model_name", "tts_models/multilingual/multi-dataset/xtts_v2",
-            "--language_idx", "ar",
-            "--out_path", output_path,
-        ]
+        logger.info(f"TTS (voice clone): generating audio → {output_path}")
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+        if result.returncode == 0 and Path(output_path).exists() and Path(output_path).stat().st_size > 0:
+            return output_path
+        logger.warning(f"Voice-clone TTS failed, falling back to espeak-ng: {result.stderr[:500]}")
 
-    logger.info(f"TTS: generating audio → {output_path}")
-    result = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
-    if result.returncode != 0:
-        raise RuntimeError(f"TTS failed: {result.stderr}")
-
+    # 2) Offline fallback: espeak-ng. Produces a valid Arabic WAV with no voice
+    #    sample, model download or license — a generic (non-cloned) voice. Good
+    #    for end-to-end runs until a real voice sample is uploaded.
+    logger.info(f"TTS (espeak-ng fallback): generating audio → {output_path}")
+    result = subprocess.run(
+        ["espeak-ng", "-v", "ar", "-s", "140", "-w", output_path],
+        input=text, capture_output=True, text=True, timeout=600,
+    )
+    if result.returncode != 0 or not Path(output_path).exists() or Path(output_path).stat().st_size == 0:
+        raise RuntimeError(f"TTS (espeak-ng) failed: {result.stderr}")
     return output_path
 
 
@@ -131,39 +137,37 @@ def _create_video_from_audio(
     duration = float(probe_data["format"]["duration"])
 
     # Safe title for drawtext (escape special chars)
-    safe_title = title.replace("'", "\\'").replace(":", "\\:").replace("\\", "\\\\")
+    safe_title = title.replace("\\", "\\\\").replace("'", "\\'").replace(":", "\\:")
+    drawtext = (
+        f"drawtext=fontfile='{ARABIC_FONT}':text='{safe_title}':"
+        "fontcolor=white:fontsize=72:x=(w-text_w)/2:y=(h-text_h)/2:"
+        "box=1:boxcolor=black@0.4:boxborderw=20"
+    )
 
-    cmd = [
-        "ffmpeg", "-y",
-        "-f", "lavfi",
-        "-i", f"color=c={background_color}:size=1920x1080:duration={duration}:rate=30",
-        "-i", audio_path,
-        "-vf", (
-            f"drawtext=text='{safe_title}':"
-            "fontcolor=white:fontsize=72:"
-            "x=(w-text_w)/2:y=(h-text_h)/2:"
-            "font='Noto Sans Arabic':"
-            "box=1:boxcolor=black@0.4:boxborderw=20"
-        ),
-        "-c:v", "h264_nvenc",   # RTX 5060 GPU encoding
-        "-preset", "fast",
-        "-c:a", "aac",
-        "-b:a", "192k",
-        "-shortest",
-        output_path,
-    ]
+    def _build(vcodec: str, vf: Optional[str]) -> list:
+        c = [
+            "ffmpeg", "-y",
+            "-f", "lavfi",
+            "-i", f"color=c={background_color}:size=1920x1080:duration={duration}:rate=30",
+            "-i", audio_path,
+        ]
+        if vf:
+            c += ["-vf", vf]
+        c += ["-c:v", vcodec, "-preset", "fast", "-c:a", "aac", "-b:a", "192k",
+              "-shortest", output_path]
+        return c
 
     logger.info(f"VIDEO: assembling → {output_path}")
-    result = subprocess.run(cmd, capture_output=True, text=True, timeout=1800)
-    if result.returncode != 0:
-        # Fallback to CPU encoding if GPU not available
-        logger.warning("GPU encoding failed, falling back to CPU (libx264)")
-        cmd[cmd.index("h264_nvenc")] = "libx264"
-        result = subprocess.run(cmd, capture_output=True, text=True, timeout=3600)
-        if result.returncode != 0:
-            raise RuntimeError(f"ffmpeg failed: {result.stderr[-500:]}")
-
-    return output_path
+    # Try GPU+title, then CPU+title, then CPU without title, so a GPU/encoder or
+    # font problem never loses the whole video.
+    last_err = ""
+    for vcodec, vf in [("h264_nvenc", drawtext), ("libx264", drawtext), ("libx264", None)]:
+        result = subprocess.run(_build(vcodec, vf), capture_output=True, text=True, timeout=3600)
+        if result.returncode == 0 and Path(output_path).exists() and Path(output_path).stat().st_size > 0:
+            return output_path
+        last_err = result.stderr[-500:]
+        logger.warning(f"ffmpeg ({vcodec}, title={'y' if vf else 'n'}) failed: {last_err[:200]}")
+    raise RuntimeError(f"ffmpeg failed: {last_err}")
 
 
 def _create_short_video(audio_path: str, script: str, output_path: str, index: int) -> str:
@@ -174,37 +178,33 @@ def _create_short_video(audio_path: str, script: str, output_path: str, index: i
     )
     duration = min(float(json.loads(probe.stdout)["format"]["duration"]), 60.0)
 
-    safe_script = script[:100].replace("'", "\\'").replace(":", "\\:")
+    safe_script = script[:100].replace("\\", "\\\\").replace("'", "\\'").replace(":", "\\:")
+    drawtext = (
+        f"drawtext=fontfile='{ARABIC_FONT}':text='{safe_script}':"
+        "fontcolor=white:fontsize=52:x=(w-text_w)/2:y=(h-text_h)/2:"
+        "box=1:boxcolor=black@0.5:boxborderw=15"
+    )
 
-    cmd = [
-        "ffmpeg", "-y",
-        "-f", "lavfi",
-        "-i", f"color=c=0x16213e:size=1080x1920:duration={duration}:rate=30",
-        "-i", audio_path,
-        "-vf", (
-            f"drawtext=text='{safe_script}':"
-            "fontcolor=white:fontsize=52:"
-            "x=(w-text_w)/2:y=(h-text_h)/2:"
-            "font='Noto Sans Arabic':"
-            "box=1:boxcolor=black@0.5:boxborderw=15"
-        ),
-        "-c:v", "h264_nvenc",
-        "-preset", "fast",
-        "-c:a", "aac",
-        "-b:a", "128k",
-        "-t", str(duration),
-        "-shortest",
-        output_path,
-    ]
+    def _build(vcodec: str, vf: Optional[str]) -> list:
+        c = [
+            "ffmpeg", "-y",
+            "-f", "lavfi",
+            "-i", f"color=c=0x16213e:size=1080x1920:duration={duration}:rate=30",
+            "-i", audio_path,
+        ]
+        if vf:
+            c += ["-vf", vf]
+        c += ["-c:v", vcodec, "-preset", "fast", "-c:a", "aac", "-b:a", "128k",
+              "-t", str(duration), "-shortest", output_path]
+        return c
 
-    result = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
-    if result.returncode != 0:
-        cmd[cmd.index("h264_nvenc")] = "libx264"
-        result = subprocess.run(cmd, capture_output=True, text=True, timeout=1200)
-        if result.returncode != 0:
-            raise RuntimeError(f"Short ffmpeg failed: {result.stderr[-300:]}")
-
-    return output_path
+    last_err = ""
+    for vcodec, vf in [("h264_nvenc", drawtext), ("libx264", drawtext), ("libx264", None)]:
+        result = subprocess.run(_build(vcodec, vf), capture_output=True, text=True, timeout=1200)
+        if result.returncode == 0 and Path(output_path).exists() and Path(output_path).stat().st_size > 0:
+            return output_path
+        last_err = result.stderr[-300:]
+    raise RuntimeError(f"Short ffmpeg failed: {last_err}")
 
 
 # ─────────────────────────── YOUTUBE UPLOAD ───────────────────────────

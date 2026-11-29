@@ -37,6 +37,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     # Espeak for TTS fallback
     espeak-ng \
     espeak-ng-data \
+    # Arabic-capable font for ffmpeg drawtext title overlays
+    fonts-noto-core \
+    fontconfig \
     # Clean up
     && rm -rf /var/lib/apt/lists/*
 
