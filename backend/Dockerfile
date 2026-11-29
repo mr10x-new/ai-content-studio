@@ -60,8 +60,11 @@ WORKDIR /app
 
 COPY requirements.txt .
 
+# Ensure the 3.11 toolchain is current, then install deps with python3.11's pip
+# (openai-whisper needs setuptools/pkg_resources available to its build step)
 # TTS (Coqui) pulls in torch — do it in one pip call to share the wheel cache
-RUN pip install --no-cache-dir -r requirements.txt
+RUN python3 -m pip install --no-cache-dir --upgrade pip setuptools wheel \
+    && python3 -m pip install --no-cache-dir -r requirements.txt
 
 # ---------------------------------------------------------------------------
 # Application code
