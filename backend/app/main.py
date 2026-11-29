@@ -106,15 +106,20 @@ app = FastAPI(
 # CORS — allow frontend (Railway + local dev)
 # ---------------------------------------------------------------------------
 
-ALLOWED_ORIGINS = [
-    "http://localhost:3000",
-    "http://localhost:3001",
-    os.getenv("FRONTEND_URL", "https://ai-content-studio-production.up.railway.app"),
-]
+# Always allow local dev; extend with ALLOWED_ORIGINS (comma-separated) and the
+# legacy FRONTEND_URL so the deployed frontend's exact origin can reach the API.
+ALLOWED_ORIGINS = ["http://localhost:3000", "http://localhost:3001"]
+for _val in (os.getenv("ALLOWED_ORIGINS", ""), os.getenv("FRONTEND_URL", "")):
+    ALLOWED_ORIGINS += [o.strip() for o in _val.split(",") if o.strip()]
+# de-dup while preserving order
+ALLOWED_ORIGINS = list(dict.fromkeys(ALLOWED_ORIGINS))
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
+    # allow any *.trycloudflare.com / *.up.railway.app origin too, so rotating
+    # quick-tunnel and Railway preview URLs keep working without a code change
+    allow_origin_regex=r"https://.*\.(trycloudflare\.com|up\.railway\.app)$",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
