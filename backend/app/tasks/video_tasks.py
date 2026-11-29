@@ -84,23 +84,36 @@ def _run_tts(text: str, output_path: str, voice_model_path: Optional[str] = None
     """
     output_path = str(output_path)
 
-    # 1) If the channel has a cloned voice model (user uploaded a sample with
-    #    consent), use Coqui XTTS voice cloning with that reference.
+    # 1) If a reference voice sample was uploaded for the channel, clone it with
+    #    Coqui XTTS v2 (zero-shot: needs only the reference audio, no training).
     if voice_model_path and Path(voice_model_path).exists():
-        cmd = [
-            "tts",
-            "--text", text,
-            "--model_path", f"{voice_model_path}/model.pth",
-            "--config_path", f"{voice_model_path}/config.json",
-            "--speaker_wav", f"{voice_model_path}/reference.wav",
-            "--language_idx", "ar",
-            "--out_path", output_path,
-        ]
-        logger.info(f"TTS (voice clone): generating audio → {output_path}")
-        result = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
-        if result.returncode == 0 and Path(output_path).exists() and Path(output_path).stat().st_size > 0:
-            return output_path
-        logger.warning(f"Voice-clone TTS failed, falling back to espeak-ng: {result.stderr[:500]}")
+        try:
+            ref = Path(voice_model_path)
+            # XTTS wants a wav reference — convert m4a/mp3/etc. first.
+            if ref.suffix.lower() != ".wav":
+                wav_ref = ref.with_name("reference_xtts.wav")
+                subprocess.run(
+                    ["ffmpeg", "-y", "-i", str(ref), "-ar", "22050", "-ac", "1", str(wav_ref)],
+                    capture_output=True, text=True, timeout=120,
+                )
+                if wav_ref.exists() and wav_ref.stat().st_size > 0:
+                    ref = wav_ref
+            env = {**os.environ, "COQUI_TOS_AGREED": "1"}
+            cmd = [
+                "tts",
+                "--text", text,
+                "--model_name", "tts_models/multilingual/multi-dataset/xtts_v2",
+                "--speaker_wav", str(ref),
+                "--language_idx", "ar",
+                "--out_path", output_path,
+            ]
+            logger.info(f"TTS (XTTS voice clone): generating audio → {output_path}")
+            result = subprocess.run(cmd, capture_output=True, text=True, timeout=1800, env=env)
+            if result.returncode == 0 and Path(output_path).exists() and Path(output_path).stat().st_size > 0:
+                return output_path
+            logger.warning(f"XTTS voice clone failed, falling back to espeak-ng: {result.stderr[-700:]}")
+        except Exception as exc:  # noqa: BLE001
+            logger.warning(f"XTTS voice clone error, falling back to espeak-ng: {exc}")
 
     # 2) Offline fallback: espeak-ng. Produces a valid Arabic WAV with no voice
     #    sample, model download or license — a generic (non-cloned) voice. Good

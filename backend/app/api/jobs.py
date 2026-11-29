@@ -219,7 +219,7 @@ def create_job(payload: JobCreate):
                 "target_duration_minutes": payload.target_duration_minutes,
                 "generate_shorts": payload.generate_shorts,
                 "generate_teaser": payload.generate_teaser,
-                "voice_model_path": channel.get("voice_model_path"),
+                "voice_model_path": channel.get("voice_sample_path") or channel.get("voice_model_path"),
                 "youtube_credentials_exist": bool(channel.get("youtube_credentials")),
             },
             task_id=job_id,
@@ -364,7 +364,7 @@ def retry_job(job_id: str):
                 "target_duration_minutes": row.get("target_duration_minutes", 10),
                 "generate_shorts": bool(row.get("generate_shorts", True)),
                 "generate_teaser": bool(row.get("generate_teaser", True)),
-                "voice_model_path": channel.get("voice_model_path"),
+                "voice_model_path": channel.get("voice_sample_path") or channel.get("voice_model_path"),
             },
             task_id=job_id,
         )

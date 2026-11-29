@@ -38,6 +38,11 @@ x-common-env: &common-env
   TEASERS_DIR: /app/data/teasers
   SCRIPTS_DIR: /app/data/scripts
   TEMP_DIR: /app/data/temp
+  # Accept Coqui XTTS license non-interactively (needed for voice cloning)
+  COQUI_TOS_AGREED: "1"
+  # Cache XTTS model inside the persisted volume so it downloads only once
+  TTS_HOME: /app/data/tts
+  HF_HOME: /app/data/hf
 
 services:
 
@@ -73,7 +78,8 @@ services:
     volumes:
       - ollama_data:/root/.ollama
     environment:
-      OLLAMA_KEEP_ALIVE: 24h
+      # Unload the LLM from VRAM after each call so XTTS has room on an 8 GB GPU
+      OLLAMA_KEEP_ALIVE: 30s
       OLLAMA_NUM_PARALLEL: 1
     ports:
       - "11434:11434"
