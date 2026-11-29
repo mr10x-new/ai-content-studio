@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1
 # ============================================================
 # AI Content Studio — Backend Dockerfile
 # Base: nvidia/cuda for RTX 5060 GPU acceleration (h264_nvenc)
@@ -60,14 +61,20 @@ WORKDIR /app
 
 COPY requirements.txt .
 
-# openai-whisper==20240930 imports pkg_resources, which setuptools>=81 removed.
-# Pin setuptools<81 and pass it to the isolated build env via PIP_CONSTRAINT so
-# the wheel build for whisper/TTS can still import pkg_resources.
+# openai-whisper==20240930 and TTS==0.22.0 import pkg_resources at build time,
+# which recent setuptools removed. Pin setuptools 69.5.1 (still ships
+# pkg_resources) and expose the pin as a persistent PIP_CONSTRAINT so pip's
+# isolated build environments honor it too. A pip cache mount keeps the big
+# wheels (torch, ~2GB) across rebuilds instead of re-downloading every time.
+RUN echo "setuptools==69.5.1" > /etc/pip-constraints.txt
+ENV PIP_CONSTRAINT=/etc/pip-constraints.txt
+
+RUN --mount=type=cache,target=/root/.cache/pip \
+    python3 -m pip install --upgrade pip wheel "setuptools==69.5.1"
+
 # TTS (Coqui) pulls in torch — do it in one pip call to share the wheel cache
-RUN echo "setuptools<81" > /tmp/pip-constraints.txt
-RUN python3 -m pip install --no-cache-dir --upgrade pip wheel "setuptools<81" \
-    && PIP_CONSTRAINT=/tmp/pip-constraints.txt \
-       python3 -m pip install --no-cache-dir -r requirements.txt
+RUN --mount=type=cache,target=/root/.cache/pip \
+    python3 -m pip install -r requirements.txt
 
 # ---------------------------------------------------------------------------
 # Application code
