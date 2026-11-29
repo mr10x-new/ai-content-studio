@@ -60,11 +60,14 @@ WORKDIR /app
 
 COPY requirements.txt .
 
-# Ensure the 3.11 toolchain is current, then install deps with python3.11's pip
-# (openai-whisper needs setuptools/pkg_resources available to its build step)
+# openai-whisper==20240930 imports pkg_resources, which setuptools>=81 removed.
+# Pin setuptools<81 and pass it to the isolated build env via PIP_CONSTRAINT so
+# the wheel build for whisper/TTS can still import pkg_resources.
 # TTS (Coqui) pulls in torch — do it in one pip call to share the wheel cache
-RUN python3 -m pip install --no-cache-dir --upgrade pip setuptools wheel \
-    && python3 -m pip install --no-cache-dir -r requirements.txt
+RUN echo "setuptools<81" > /tmp/pip-constraints.txt
+RUN python3 -m pip install --no-cache-dir --upgrade pip wheel "setuptools<81" \
+    && PIP_CONSTRAINT=/tmp/pip-constraints.txt \
+       python3 -m pip install --no-cache-dir -r requirements.txt
 
 # ---------------------------------------------------------------------------
 # Application code
