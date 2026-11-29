@@ -1,4 +1,5 @@
 from pydantic_settings import BaseSettings
+from pydantic import Field
 from pathlib import Path
 
 
@@ -22,8 +23,9 @@ class Settings(BaseSettings):
     output_dir: str = "/app/outputs"
     saudi_voice_sample: str = "/app/voice_samples/saudi-reference/reference.wav"
 
-    # LLM Settings
-    llm_model: str = "qwen2.5:14b"
+    # LLM Settings — honor OLLAMA_MODEL env (what .env/compose set); the default
+    # matches the model pulled for the RTX 5060 (8 GB VRAM).
+    llm_model: str = Field(default="llama3.1:8b", validation_alias="OLLAMA_MODEL")
     llm_temperature: float = 0.7
     llm_max_tokens: int = 4096
 
