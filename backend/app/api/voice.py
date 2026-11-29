@@ -12,7 +12,7 @@ from typing import List
 from fastapi import APIRouter, HTTPException, UploadFile, File, Form
 from sqlalchemy import text
 
-from app.database import get_db_connection
+from app.models.database import get_db_connection
 from app.models.schemas import (
     VoiceCloneRequest,
     VoiceCloneResponse,

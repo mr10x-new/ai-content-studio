@@ -1,6 +1,7 @@
 """
 Database models using SQLAlchemy
 """
+from contextlib import contextmanager
 from datetime import datetime
 from enum import Enum as PyEnum
 from sqlalchemy import (
@@ -26,6 +27,17 @@ def get_db():
         yield db
     finally:
         db.close()
+
+
+@contextmanager
+def get_db_connection():
+    """Yield a raw SQLAlchemy Connection (commit-as-you-go) for endpoints that
+    run text() SQL directly rather than through the ORM session."""
+    conn = engine.connect()
+    try:
+        yield conn
+    finally:
+        conn.close()
 
 
 def init_db():
