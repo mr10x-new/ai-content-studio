@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS channels (
     youtube_channel_id TEXT,
     youtube_credentials TEXT,
     voice_model_path TEXT,
+    voice_sample_path TEXT,
     created_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
@@ -68,14 +69,28 @@ CREATE TABLE IF NOT EXISTS voice_models (
 """
 
 
+# Idempotent column additions for databases created by an older schema.
+# CREATE TABLE IF NOT EXISTS won't alter an existing table, so add any newly
+# expected columns here; each ALTER is ignored if the column already exists.
+MIGRATIONS_SQL = [
+    "ALTER TABLE channels ADD COLUMN voice_sample_path TEXT",
+]
+
+
 def init_db() -> None:
-    """Create all tables if they don't exist."""
+    """Create all tables if they don't exist, then apply column migrations."""
     with engine.connect() as conn:
         for statement in CREATE_TABLES_SQL.strip().split(";"):
             stmt = statement.strip()
             if stmt:
                 conn.execute(text(stmt))
         conn.commit()
+        for stmt in MIGRATIONS_SQL:
+            try:
+                conn.execute(text(stmt))
+                conn.commit()
+            except Exception:
+                conn.rollback()  # column already exists — safe to skip
     logger.info("Database initialized (SQLite)")
 
 
