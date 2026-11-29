@@ -39,12 +39,12 @@ def _update_job(job_id: int, status: str, progress: int, step: str, error: str =
             "step": step,
             "job_id": job_id,
         }
-        sql = """UPDATE video_jobs SET
+        sql = """UPDATE jobs SET
             status=:status, progress=:progress, current_step=:step,
             updated_at=CURRENT_TIMESTAMP
             WHERE id=:job_id"""
         if error:
-            sql = """UPDATE video_jobs SET
+            sql = """UPDATE jobs SET
                 status=:status, progress=:progress, current_step=:step,
                 error_message=:error, updated_at=CURRENT_TIMESTAMP
                 WHERE id=:job_id"""
@@ -56,7 +56,7 @@ def _update_job(job_id: int, status: str, progress: int, step: str, error: str =
 def _set_job_paths(job_id: int, main_path: str, shorts: list, teaser: str, yt_id: str = None):
     with Session() as db:
         db.execute(
-            text("""UPDATE video_jobs SET main_video_path=:main, shorts_paths=:shorts,
+            text("""UPDATE jobs SET main_video_path=:main, shorts_paths=:shorts,
                     teaser_path=:teaser, youtube_video_id=:yt_id,
                     updated_at=CURRENT_TIMESTAMP WHERE id=:job_id"""),
             {
