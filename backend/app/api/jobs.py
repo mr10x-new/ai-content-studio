@@ -207,6 +207,7 @@ def create_job(payload: JobCreate):
                 "generate_shorts": payload.generate_shorts,
                 "generate_teaser": payload.generate_teaser,
                 "voice_model_path": channel.get("voice_model_path"),
+                "youtube_credentials_exist": bool(channel.get("youtube_credentials")),
             },
             task_id=job_id,
         )

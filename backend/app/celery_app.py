@@ -17,8 +17,12 @@ celery_app.conf.update(
     task_track_started=True,
     task_acks_late=True,
     worker_prefetch_multiplier=1,  # One task at a time (GPU heavy)
+    # Routes must match the tasks' registered NAMES (set via name="tasks.*"),
+    # not their module paths, or they fall through to the default "celery" queue
+    # which the worker (--queues=video,script) does not consume.
     task_routes={
-        "app.tasks.video_tasks.*": {"queue": "video"},
-        "app.tasks.script_tasks.*": {"queue": "script"},
+        "tasks.generate_video": {"queue": "video"},
+        "tasks.clone_voice": {"queue": "video"},
+        "tasks.*": {"queue": "script"},
     }
 )
