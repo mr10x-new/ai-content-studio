@@ -61,20 +61,19 @@ WORKDIR /app
 
 COPY requirements.txt .
 
-# openai-whisper==20240930 and TTS==0.22.0 import pkg_resources at build time,
-# which recent setuptools removed. Pin setuptools 69.5.1 (still ships
-# pkg_resources) and expose the pin as a persistent PIP_CONSTRAINT so pip's
-# isolated build environments honor it too. A pip cache mount keeps the big
-# wheels (torch, ~2GB) across rebuilds instead of re-downloading every time.
-RUN echo "setuptools==69.5.1" > /etc/pip-constraints.txt
-ENV PIP_CONSTRAINT=/etc/pip-constraints.txt
-
+# openai-whisper==20240930 and TTS==0.22.0 run a setup.py that imports
+# pkg_resources at build time. pip's isolated build env kept pulling a
+# setuptools without pkg_resources regardless of constraints, so disable build
+# isolation and build against the main env, where we install the classic build
+# toolchain (setuptools 69.5.1 still ships pkg_resources; Cython + numpy cover
+# TTS). A pip cache mount keeps torch (~2GB) and friends across rebuilds.
 RUN --mount=type=cache,target=/root/.cache/pip \
-    python3 -m pip install --upgrade pip wheel "setuptools==69.5.1"
+    python3 -m pip install --upgrade pip wheel "setuptools==69.5.1" \
+      "setuptools_scm<9" Cython "numpy<2"
 
-# TTS (Coqui) pulls in torch — do it in one pip call to share the wheel cache
+# TTS (Coqui) pulls in torch — one pip call to share the wheel cache
 RUN --mount=type=cache,target=/root/.cache/pip \
-    python3 -m pip install -r requirements.txt
+    python3 -m pip install --no-build-isolation -r requirements.txt
 
 # ---------------------------------------------------------------------------
 # Application code
