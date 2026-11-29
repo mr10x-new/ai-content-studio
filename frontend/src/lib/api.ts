@@ -88,6 +88,16 @@ export type JobStatus =
   | 'queued'
   | 'failed'
   | 'pending_approval'
+  // backend pipeline statuses
+  | 'pending'
+  | 'researching'
+  | 'scripting'
+  | 'generating_audio'
+  | 'generating_images'
+  | 'assembling'
+  | 'publishing'
+  | 'review'
+  | 'published'
 
 export interface JobStep {
   name: string

@@ -22,10 +22,19 @@ function timeAgo(dateStr: string): string {
 function statusLabel(status: string): string {
   const MAP: Record<string, string> = {
     completed: 'مكتمل',
+    published: 'منشور',
     processing: 'قيد المعالجة',
     queued: 'في الانتظار',
-    failed: 'فشل',
+    pending: 'في الانتظار',
+    researching: 'جاري البحث',
+    scripting: 'كتابة السكربت',
+    generating_audio: 'توليد الصوت',
+    generating_images: 'توليد الصور',
+    assembling: 'تجميع الفيديو',
+    publishing: 'جاري الرفع',
+    review: 'بانتظار المراجعة',
     pending_approval: 'بانتظار الموافقة',
+    failed: 'فشل',
   }
   return MAP[status] ?? status
 }

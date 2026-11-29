@@ -16,13 +16,27 @@ import {
   type Channel,
 } from '../lib/api'
 
-const statusConfig: Record<JobStatus, { label: string; color: string; icon: React.ElementType }> = {
+type StatusEntry = { label: string; color: string; icon: React.ElementType }
+
+const statusConfig: Record<string, StatusEntry> = {
   completed: { label: 'مكتمل', color: 'var(--success)', icon: CheckCircle },
+  published: { label: 'منشور', color: 'var(--success)', icon: CheckCircle },
   processing: { label: 'جاري المعالجة', color: 'var(--accent)', icon: RefreshCw },
   queued: { label: 'في الانتظار', color: 'var(--text-muted)', icon: Clock },
-  failed: { label: 'فشل', color: 'var(--error)', icon: XCircle },
+  pending: { label: 'في الانتظار', color: 'var(--text-muted)', icon: Clock },
+  researching: { label: 'جاري البحث', color: 'var(--accent)', icon: RefreshCw },
+  scripting: { label: 'كتابة السكربت', color: 'var(--accent)', icon: RefreshCw },
+  generating_audio: { label: 'توليد الصوت', color: 'var(--accent)', icon: RefreshCw },
+  generating_images: { label: 'توليد الصور', color: 'var(--accent)', icon: RefreshCw },
+  assembling: { label: 'تجميع الفيديو', color: 'var(--accent)', icon: RefreshCw },
+  publishing: { label: 'جاري الرفع', color: 'var(--accent)', icon: RefreshCw },
+  review: { label: 'بانتظار المراجعة', color: '#f59e0b', icon: AlertCircle },
   pending_approval: { label: 'بانتظار الموافقة', color: '#f59e0b', icon: AlertCircle },
+  failed: { label: 'فشل', color: 'var(--error)', icon: XCircle },
 }
+
+// Any status not in the map still renders instead of crashing the page.
+const fallbackStatus: StatusEntry = { label: 'قيد المعالجة', color: 'var(--text-muted)', icon: Clock }
 
 function timeAgo(dateStr: string): string {
   const diff = Date.now() - new Date(dateStr).getTime()
@@ -47,7 +61,7 @@ function JobCard({
 }) {
   const [expanded, setExpanded] = useState(false)
   const [busy, setBusy] = useState(false)
-  const config = statusConfig[job.status]
+  const config = statusConfig[job.status] ?? fallbackStatus
   const Icon = config.icon
 
   async function handle(fn: () => Promise<void>) {
