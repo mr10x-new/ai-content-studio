@@ -117,6 +117,20 @@ export interface Job {
   duration?: string
   celery_task_id?: string
   steps: JobStep[]
+  main_video_path?: string | null
+  shorts_paths?: string[]
+  teaser_path?: string | null
+}
+
+// ── Video stream URLs (played inline in the browser) ─────────────────────────
+export function mainVideoUrl(jobId: string): string {
+  return `${BASE}/api/jobs/${jobId}/video`
+}
+export function teaserVideoUrl(jobId: string): string {
+  return `${BASE}/api/jobs/${jobId}/teaser`
+}
+export function shortVideoUrl(jobId: string, index: number): string {
+  return `${BASE}/api/jobs/${jobId}/shorts/${index}`
 }
 
 export interface JobStats {

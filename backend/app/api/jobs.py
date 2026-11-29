@@ -6,9 +6,11 @@ Videos are ALWAYS uploaded as private — user must manually publish.
 import json
 import uuid
 from datetime import datetime
+from pathlib import Path
 from typing import List, Optional
 
 from fastapi import APIRouter, HTTPException
+from fastapi.responses import FileResponse
 from loguru import logger
 from sqlalchemy import create_engine, text
 import os
@@ -25,6 +27,17 @@ router = APIRouter()
 
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:////app/data/ai_content_studio.db")
 engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
+
+# Where the worker writes generated videos (same volume the api can read).
+OUTPUT_DIR = Path(os.getenv("OUTPUT_DIR", "/app/data/outputs"))
+
+
+def _serve_video(job_id: str, filename: str) -> FileResponse:
+    """Stream a generated video file back to the browser (supports seeking)."""
+    path = OUTPUT_DIR / f"job_{job_id}" / filename
+    if not path.exists():
+        raise HTTPException(status_code=404, detail="Video not found")
+    return FileResponse(str(path), media_type="video/mp4", filename=filename)
 
 
 # Lazy Celery import — avoids circular import at startup
@@ -389,3 +402,25 @@ def delete_job(job_id: str):
         if result.rowcount == 0:
             raise HTTPException(status_code=404, detail="Job not found")
     logger.info(f"Job record deleted: {job_id}")
+
+
+# ---------------------------------------------------------------------------
+# Video streaming — lets the frontend play generated videos inline (review).
+# ---------------------------------------------------------------------------
+
+@router.get("/{job_id}/video")
+def get_main_video(job_id: str):
+    """Stream the main generated video."""
+    return _serve_video(job_id, "main_video.mp4")
+
+
+@router.get("/{job_id}/teaser")
+def get_teaser_video(job_id: str):
+    """Stream the teaser video."""
+    return _serve_video(job_id, "teaser.mp4")
+
+
+@router.get("/{job_id}/shorts/{index}")
+def get_short_video(job_id: str, index: int):
+    """Stream a short video by its 1-based index."""
+    return _serve_video(job_id, f"short_{index}.mp4")

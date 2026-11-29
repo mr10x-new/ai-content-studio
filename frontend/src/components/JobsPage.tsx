@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { Play, Square, RefreshCw, Clock, CheckCircle, XCircle, AlertCircle, ChevronDown, ChevronUp, Eye, Plus } from 'lucide-react'
+import { Play, Square, RefreshCw, Clock, CheckCircle, XCircle, AlertCircle, ChevronDown, ChevronUp, Plus } from 'lucide-react'
 import {
   getJobs,
   getJobStats,
@@ -10,6 +10,9 @@ import {
   retryJob,
   publishVideo,
   getChannels,
+  mainVideoUrl,
+  teaserVideoUrl,
+  shortVideoUrl,
   type Job,
   type JobStatus,
   type JobStats,
@@ -61,8 +64,10 @@ function JobCard({
 }) {
   const [expanded, setExpanded] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [playing, setPlaying] = useState<string | null>(null)
   const config = statusConfig[job.status] ?? fallbackStatus
   const Icon = config.icon
+  const isReview = job.status === 'review' || job.status === 'pending_approval'
 
   async function handle(fn: () => Promise<void>) {
     setBusy(true)
@@ -161,6 +166,48 @@ function JobCard({
         </div>
       </div>
 
+      {/* Watch panel — play generated videos inline (review stage) */}
+      {isReview && (
+        <div className="px-5 pb-4 border-t" style={{ borderColor: 'var(--border)' }}>
+          <p className="arabic text-xs mt-3 mb-2" style={{ color: 'var(--text-muted)' }}>
+            المقاطع الجاهزة — اضغط للمشاهدة داخل الموقع:
+          </p>
+          <div className="flex flex-wrap gap-2 mb-3">
+            {[
+              { label: '🎥 الفيديو الرئيسي', url: mainVideoUrl(job.id) },
+              ...(job.shorts_paths ?? []).map((_, i) => ({
+                label: `📱 شورت ${i + 1}`,
+                url: shortVideoUrl(job.id, i + 1),
+              })),
+              ...(job.teaser_path ? [{ label: '🎬 التيزر', url: teaserVideoUrl(job.id) }] : []),
+            ].map((clip) => (
+              <button
+                key={clip.url}
+                onClick={() => setPlaying(playing === clip.url ? null : clip.url)}
+                className="arabic text-xs px-3 py-1.5 rounded-lg transition-opacity"
+                style={{
+                  background: playing === clip.url ? 'var(--accent)' : 'var(--accent)20',
+                  color: playing === clip.url ? '#fff' : 'var(--accent)',
+                  border: '1px solid var(--accent)40',
+                }}
+              >
+                {clip.label}
+              </button>
+            ))}
+          </div>
+          {playing && (
+            <video
+              key={playing}
+              src={playing}
+              controls
+              autoPlay
+              className="w-full rounded-lg"
+              style={{ maxHeight: 440, background: '#000' }}
+            />
+          )}
+        </div>
+      )}
+
       {/* Expanded Steps */}
       {expanded && job.steps.length > 0 && (
         <div className="px-5 pb-4 border-t" style={{ borderColor: 'var(--border)' }}>
@@ -240,32 +287,23 @@ function JobCard({
             </button>
           )}
 
-          {job.status === 'pending_approval' && (
-            <>
-              <button
-                className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg arabic"
-                style={{ background: 'var(--accent)20', color: 'var(--accent)' }}
-              >
-                <Eye size={12} />
-                معاينة الفيديو
-              </button>
-              {/* ⚠️ Manual-only publish — user MUST click this explicitly; never called automatically */}
-              <button
-                disabled={busy}
-                onClick={() => handle(() => onPublish(job.id))}
-                className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg arabic transition-opacity"
-                style={{
-                  background: 'var(--success)20',
-                  color: 'var(--success)',
-                  border: '1px solid var(--success)40',
-                  opacity: busy ? 0.6 : 1,
-                  cursor: busy ? 'not-allowed' : 'pointer',
-                }}
-              >
-                <Play size={12} />
-                موافقة ونشر
-              </button>
-            </>
+          {isReview && (
+            /* ⚠️ Manual-only publish — user MUST click this explicitly; never called automatically */
+            <button
+              disabled={busy}
+              onClick={() => handle(() => onPublish(job.id))}
+              className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg arabic transition-opacity"
+              style={{
+                background: 'var(--success)20',
+                color: 'var(--success)',
+                border: '1px solid var(--success)40',
+                opacity: busy ? 0.6 : 1,
+                cursor: busy ? 'not-allowed' : 'pointer',
+              }}
+            >
+              <Play size={12} />
+              موافقة ونشر
+            </button>
           )}
 
           {(job.status === 'queued' || job.status === 'processing') && (

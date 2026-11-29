@@ -22,7 +22,7 @@ logger = get_task_logger(__name__)
 
 REDIS_URL = os.getenv("REDIS_URL", "redis://redis:6379/0")
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:////app/data/ai_content_studio.db")
-OUTPUT_DIR = Path(os.getenv("OUTPUT_DIR", "/app/outputs"))
+OUTPUT_DIR = Path(os.getenv("OUTPUT_DIR", "/app/data/outputs"))
 VOICE_MODELS_DIR = Path(os.getenv("VOICE_MODELS_DIR", "/app/voice_models"))
 # Arabic-capable font (installed via fonts-noto-core) for ffmpeg title overlays
 ARABIC_FONT = os.getenv(

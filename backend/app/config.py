@@ -19,8 +19,10 @@ class Settings(BaseSettings):
     comfyui_url: str = "http://comfyui:8188"
     tts_url: str = "http://tts:5002"
 
-    # Paths
-    output_dir: str = "/app/outputs"
+    # Paths — outputs live under /app/data (the persisted Docker volume shared
+    # by the api and worker) so generated videos survive restarts and the api
+    # can stream them back to the browser.
+    output_dir: str = "/app/data/outputs"
     saudi_voice_sample: str = "/app/voice_samples/saudi-reference/reference.wav"
 
     # LLM Settings — honor OLLAMA_MODEL env (what .env/compose set); the default
